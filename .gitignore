@@ -11,3 +11,8 @@ wheels/
 
 # Environment variables
 .env
+
+# Agents
+AGENTS.md
+CLAUDE.md
+
