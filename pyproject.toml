@@ -9,5 +9,18 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "fastapi[standard]>=0.165.2",
+    "openai>=3.68.0",
+    "pydantic-settings>=2.16.4",
 ]
 
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.7",
+]
+
+
+[tool.pytest.ini_options]
+# Lets tests write "from app.... import ..." the same way the app does.
+pythonpath = ["."]
+testpaths = ["tests"]

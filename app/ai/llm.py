@@ -1,0 +1,74 @@
+# The ONLY place in the app that talks to the LLM provider (OpenAI).
+# Features call generate_chat_reply(); models, timeout, retries and fallback are set here once.
+
+import logging
+from functools import lru_cache
+
+import openai
+from openai import AsyncOpenAI
+
+from app.core.config import get_settings
+
+logger = logging.getLogger(__name__)
+
+
+class LLMError(Exception):
+    """Raised when the AI provider fails, so callers don't depend on OpenAI's own error types."""
+
+
+@lru_cache
+def get_openai_client() -> AsyncOpenAI:
+    # Created once and reused: the client keeps a connection pool, like a shared axios instance.
+    settings = get_settings()
+    return AsyncOpenAI(
+        api_key=settings.openai_api_key.get_secret_value(),
+        timeout=settings.openai_timeout_seconds,
+        # The SDK retries short network hiccups once. We keep this low because
+        # we also fall back to other models, and the user is waiting for a reply.
+        max_retries=1,
+    )
+
+
+def _log_llm_failure(error: openai.APIError, model: str) -> None:
+    # Log the error type, HTTP status and OpenAI's short error code (e.g. "model_not_found")
+    # so failures are easy to debug. Never log the request (user data) or the full error
+    # message (for a wrong key it includes part of the key).
+    logger.error(
+        "OpenAI request failed: %s (status=%s, code=%s, model=%s)",
+        type(error).__name__,
+        getattr(error, "status_code", None),
+        getattr(error, "code", None),
+        model,
+    )
+
+
+async def generate_chat_reply(messages: list[dict[str, str]]) -> str:
+    """Send chat messages ({"role": ..., "content": ...}) and return the reply text.
+
+    Tries each model in settings.openai_models in order (fallback), and returns
+    the first good reply. Raises LLMError if every model fails.
+    """
+    settings = get_settings()
+    client = get_openai_client()
+
+    for model in settings.openai_models:
+        try:
+            response = await client.chat.completions.create(
+                model=model,
+                messages=messages,
+            )
+        except openai.AuthenticationError as error:
+            # Wrong or missing API key: every model would fail the same way, so stop now.
+            _log_llm_failure(error, model)
+            break
+        except openai.APIError as error:
+            # Anything else (model retired, rate limit, timeout, server error): try the next model.
+            _log_llm_failure(error, model)
+            continue
+
+        reply = response.choices[0].message.content
+        if reply:
+            return reply
+        logger.warning("Model %s returned an empty reply, trying the next model", model)
+
+    raise LLMError("The AI service is unavailable right now. Please try again.")
