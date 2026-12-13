@@ -1,0 +1,24 @@
+# Tests for the chat service. The LLM is mocked: these tests never call OpenAI or cost money.
+
+import asyncio
+
+from app.features.chat import service
+
+
+def test_answer_sends_profile_and_message_to_llm(monkeypatch):
+    captured_messages = []
+
+    async def fake_generate_chat_reply(messages):
+        captured_messages.extend(messages)
+        return "Yasmeen is a frontend developer."
+
+    # Swap the real LLM call for our fake one, only for this test.
+    monkeypatch.setattr(service, "generate_chat_reply", fake_generate_chat_reply)
+
+    reply = asyncio.run(service.answer_recruiter_message("Who is Yasmeen?"))
+
+    assert reply == "Yasmeen is a frontend developer."
+    system_message, user_message = captured_messages
+    assert system_message["role"] == "system"
+    assert "Experian" in system_message["content"]  # profile text was included
+    assert user_message == {"role": "user", "content": "Who is Yasmeen?"}
