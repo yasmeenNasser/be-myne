@@ -8,6 +8,7 @@ import openai
 from openai import AsyncOpenAI
 
 from app.core.config import get_settings
+from collections.abc import AsyncIterator
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,54 @@ async def generate_chat_reply(messages: list[dict[str, str]]) -> str:
         reply = response.choices[0].message.content
         if reply:
             return reply
+        logger.warning("Model %s returned an empty reply, trying the next model", model)
+
+    raise LLMError("The AI service is unavailable right now. Please try again.")
+
+
+async def stream_chat_reply(messages: list[dict[str, str]]) -> AsyncIterator[str]:
+    """Send chat messages and hand back the reply in small pieces as they arrive.
+
+    Same fallback idea as generate_chat_reply, with one extra rule: we can only
+    switch to the next model if NOTHING has been sent yet. Once the user has seen
+    part of an answer, a failure raises LLMError instead.
+    """
+    settings = get_settings()
+    client = get_openai_client()
+
+    for model in settings.openai_models:
+        # Tracks whether this model has already sent text to the user.
+        sent_anything = False
+        try:
+            # stream=True: OpenAI sends the answer in small pieces instead of all at once.
+            stream = await client.chat.completions.create(
+                model=model,
+                messages=messages,
+                stream=True,
+            )
+            async for chunk in stream:
+                # Some chunks carry no text (e.g. the very last "finished" chunk), so skip them.
+                if not chunk.choices:
+                    continue
+                text = chunk.choices[0].delta.content
+                if text:
+                    sent_anything = True
+                    yield text  # hand this piece out, then pause until asked for the next one
+        except openai.AuthenticationError as error:
+            # Wrong or missing API key: every model would fail the same way, so stop now.
+            _log_llm_failure(error, model)
+            break
+        except openai.APIError as error:
+            _log_llm_failure(error, model)
+            if sent_anything:
+                # Half an answer is already on screen, so switching models would glue
+                # two different answers together. Report the failure instead.
+                raise LLMError("The answer was cut off. Please try again.") from error
+            # Nothing sent yet, so trying the next model is still safe.
+            continue
+
+        if sent_anything:
+            return  # finished normally
         logger.warning("Model %s returned an empty reply, trying the next model", model)
 
     raise LLMError("The AI service is unavailable right now. Please try again.")
