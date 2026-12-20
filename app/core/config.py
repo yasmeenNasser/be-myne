@@ -23,6 +23,9 @@ class Settings(BaseSettings):
         default=["gpt-5.4-mini", "gpt-4.1-mini", "gpt-5.4-nano"], min_length=1
     )
     openai_timeout_seconds: float = 30.0
+    # Browser origins (scheme + host + port) allowed to call this API.
+    # Default is the Vite dev server. In .env: CORS_ORIGINS=["http://localhost:5173"]
+    cors_origins: list[str] = ["http://localhost:5173"]
 
 
 # lru_cache makes this run once: the .env file is read on first use,

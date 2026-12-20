@@ -1,0 +1,32 @@
+{
+  // One-click run configs for the Run and Debug panel (F5).
+  // They use the uv-managed .venv, so pick it as the interpreter first:
+  // Cmd+Shift+P -> "Python: Select Interpreter" -> ./.venv/bin/python
+  "version": "0.2.0",
+  "configurations": [
+    {
+      // Starts the API with auto-reload. Docs at http://127.0.0.1:8000/docs
+      // Breakpoints work, so you can pause inside a route or service.
+      "name": "Backend: FastAPI (reload)",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "uvicorn",
+      "args": ["app.main:app", "--reload", "--port", "8000"],
+      "cwd": "${workspaceFolder}",
+      // Settings read .env from the current folder; this loads it for the debugger too.
+      "envFile": "${workspaceFolder}/.env",
+      "jinja": true,
+      "justMyCode": true
+    },
+    {
+      // Runs the whole test suite under the debugger.
+      "name": "Backend: pytest",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "cwd": "${workspaceFolder}",
+      "envFile": "${workspaceFolder}/.env",
+      "justMyCode": false
+    }
+  ]
+}
