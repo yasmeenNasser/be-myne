@@ -95,14 +95,17 @@ async def stream_chat_reply(messages: list[dict[str, str]]) -> AsyncIterator[str
                 messages=messages,
                 stream=True,
             )
-            async for chunk in stream:
-                # Some chunks carry no text (e.g. the very last "finished" chunk), so skip them.
-                if not chunk.choices:
-                    continue
-                text = chunk.choices[0].delta.content
-                if text:
-                    sent_anything = True
-                    yield text  # hand this piece out, then pause until asked for the next one
+            # "async with" closes the OpenAI connection as soon as we stop reading,
+            # e.g. when the recruiter closes the chat, so we don't pay for unread words.
+            async with stream:
+                async for chunk in stream:
+                    # Some chunks carry no text (e.g. the very last "finished" chunk), so skip them.
+                    if not chunk.choices:
+                        continue
+                    text = chunk.choices[0].delta.content
+                    if text:
+                        sent_anything = True
+                        yield text  # hand this piece out, then pause until asked for the next one
         except openai.AuthenticationError as error:
             # Wrong or missing API key: every model would fail the same way, so stop now.
             _log_llm_failure(error, model)
