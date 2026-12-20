@@ -2,13 +2,13 @@
 # Features call generate_chat_reply(); models, timeout, retries and fallback are set here once.
 
 import logging
+from collections.abc import AsyncIterator
 from functools import lru_cache
 
 import openai
 from openai import AsyncOpenAI
 
 from app.core.config import get_settings
-from collections.abc import AsyncIterator
 
 logger = logging.getLogger(__name__)
 
