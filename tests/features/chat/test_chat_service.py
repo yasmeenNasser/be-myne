@@ -36,9 +36,13 @@ def test_stream_sends_same_messages_and_passes_pieces_through(monkeypatch):
     monkeypatch.setattr(service, "stream_chat_reply", fake_stream_chat_reply)
 
     async def collect():
-        return [piece async for piece in service.stream_recruiter_answer("Who is Yasmeen?")]
+        return [
+            piece async for piece in service.stream_recruiter_answer("Who is Yasmeen?")
+        ]
 
     pieces = asyncio.run(collect())
 
-    assert pieces == ["Yasmeen ", "is a ", "frontend developer."]  # same order, nothing lost
-    assert captured_messages == service.build_messages("Who is Yasmeen?")  # same as non-streamed
+    # same order, nothing lost
+    assert pieces == ["Yasmeen ", "is a ", "frontend developer."]
+    # same as non-streamed
+    assert captured_messages == service.build_messages("Who is Yasmeen?")
